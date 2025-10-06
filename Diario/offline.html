@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Offline — Meu Diário</title>
+    <style>
+      body{font-family:Inter,system-ui,Arial;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#071130;color:#e6eef8}
+      .card{max-width:720px;width:92%;background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(255,255,255,0.01));padding:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.06)}
+      h1{margin:0 0 8px 0;font-size:1.2rem}
+      p{margin:0 0 12px 0;color:rgba(230,238,248,0.9)}
+      .lista{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+      .item{padding:10px;border-radius:8px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.03)}
+      .acoes{display:flex;gap:8px;margin-top:12px}
+      button{padding:8px 12px;border-radius:8px;border:0;background:#4f46e5;color:#fff;cursor:pointer}
+      .link{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+      .muted{color:rgba(230,238,248,0.7);font-size:0.9rem}
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Você está offline</h1>
+      <p class="muted">Mostrando as últimas entradas salvas localmente (se houver). Tente abrir o app completo quando tiver conexão.</p>
+      <div id="lista" class="lista">
+        <div class="muted">Carregando...</div>
+      </div>
+
+      <div class="acoes">
+        <button id="abrir-app">Tentar abrir o app</button>
+        <button id="recarregar" class="link">Recarregar</button>
+      </div>
+    </div>
+
+    <script>
+      (function(){
+        const CHAVE = 'diario:entries:v1'
+        const listaEl = document.getElementById('lista')
+        function escaparHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+        try{
+          const dados = JSON.parse(localStorage.getItem(CHAVE)) || []
+          listaEl.innerHTML = ''
+          if(!dados.length){ listaEl.innerHTML = '<div class="muted">Nenhuma entrada encontrada localmente.</div>' }
+          dados.slice(0,20).forEach(e=>{
+            const d = document.createElement('div')
+            d.className = 'item'
+            d.innerHTML = '<strong>'+escaparHtml(e.title||'(sem título)')+'</strong><div class="muted">'+new Date(e.created).toLocaleString()+'</div><div style="margin-top:6px">'+escaparHtml((e.body||'').slice(0,300))+'</div>'
+            listaEl.appendChild(d)
+          })
+        }catch(err){ listaEl.innerHTML = '<div class="muted">Erro ao carregar entradas locais.</div>' }
+
+        document.getElementById('abrir-app').addEventListener('click', function(){
+          // tenta abrir o index (service worker deve devolver cache do shell)
+          window.location.href = '/index.html'
+        })
+        document.getElementById('recarregar').addEventListener('click', function(){ location.reload() })
+      })()
+    </script>
+  </body>
+</html>

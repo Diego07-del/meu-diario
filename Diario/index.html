@@ -1,0 +1,560 @@
+
+<!doctype html>
+<html lang="pt-br">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#4f46e5" />
+    <title>Meu Diário</title>
+    <link rel="manifest" href="/manifest.json" />
+  </head>
+  <body>
+
+                            <!-- CABEÇALHO -->
+
+    <header class="barra-superior">
+      <div class="barra-superior-esquerda">
+        <h1>Meu Diário</h1>
+        <button id="btn-novo" aria-label="Nova entrada">＋</button>
+      </div>
+      <div class="controles-superior" aria-hidden="false">
+        <label class="visually-hidden" for="fundo-pagina">Cor do fundo</label>
+        <input type="color" id="fundo-pagina" title="Cor do fundo da página" value="#000000" />
+        <label class="visually-hidden" for="fundo-editor">Cor da área de escrita</label>
+        <input type="color" id="fundo-editor" title="Cor da área de escrita" value="#000000" />
+        <label class="visually-hidden" for="fundo-inferior">Cor inferior</label>
+        <input type="color" id="fundo-inferior" title="Cor da parte inferior do app" value="#071130" />
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="editor oculto" id="editor">
+        <input id="titulo-entrada" placeholder="Título" />
+        <textarea id="corpo-entrada" placeholder="Escreva sobre seu dia..."></textarea>
+        <div class="editor-actions">
+          <button id="salvar">Salvar</button>
+          <button id="cancelar" class="secondary">Cancelar</button>
+        </div>
+      </section>
+
+      <section class="controles">
+        <input id="busca" placeholder="Pesquisar entradas" />
+        <div class="meta-info">
+          <span id="contagem">0 entradas</span>
+          <button id="exportar" title="Exportar JSON">Exportar</button>
+          <input id="arquivo-importacao" type="file" accept="application/json" style="display:none" />
+          <button id="importar">Importar</button>
+        </div>
+      </section>
+
+      <section id="entradas" class="lista-entradas" aria-live="polite"></section>
+    </main>
+
+    <div id="aviso" class="aviso" aria-live="polite"></div>
+
+    <script>
+    (function () {
+      'use strict'
+
+  // chave usada no localStorage para persistir as entradas do diário
+  const CHAVE_ENTRADAS_DIARIO = 'diario:entries:v1'
+
+  // elementos do DOM
+  const listaEntradasElemento = document.getElementById('entradas')
+  const botaoNovoElemento = document.getElementById('btn-novo')
+  const editorElemento = document.getElementById('editor')
+  const tituloEntradaElemento = document.getElementById('titulo-entrada')
+  const corpoEntradaElemento = document.getElementById('corpo-entrada')
+  const botaoSalvarElemento = document.getElementById('salvar')
+  const botaoCancelarElemento = document.getElementById('cancelar')
+  const campoBuscaElemento = document.getElementById('busca')
+  const contagemElemento = document.getElementById('contagem')
+  const avisoElemento = document.getElementById('aviso')
+  const botaoExportarElemento = document.getElementById('exportar')
+  const botaoImportarElemento = document.getElementById('importar')
+  const arquivoImportacaoElemento = document.getElementById('arquivo-importacao')
+
+  // controles de cor (inputs type=color)
+  const corFundoPaginaElemento = document.getElementById('fundo-pagina')
+  const corFundoEditorElemento = document.getElementById('fundo-editor')
+  const corFundoInferiorElemento = document.getElementById('fundo-inferior')
+
+  // id da entrada que está sendo editada, null quando criando nova
+  let idEmEdicao = null
+
+      // carrega lista do localStorage
+      function carregarEntradas() {
+        try {
+          return JSON.parse(localStorage.getItem(CHAVE_ENTRADAS_DIARIO)) || []
+        }
+        catch (erro) {
+          return []
+        }
+      }
+
+      // salva lista no localStorage
+      function salvarEntradas(lista) {
+        localStorage.setItem(CHAVE_ENTRADAS_DIARIO, JSON.stringify(lista))
+      }
+
+      // mostra uma mensagem temporária na tela (se o elemento estiver visível)
+      function mostrarAviso(msg) {
+        if (!avisoElemento || getComputedStyle(avisoElemento).display === 'none') {
+          return
+        }
+
+        avisoElemento.textContent = msg
+        avisoElemento.classList.add('show')
+
+        setTimeout(function () {
+          avisoElemento.classList.remove('show')
+        }, 3000)
+      }
+
+      function escaparHtml(s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+      }
+
+      // renderiza a lista de entradas filtrando por texto
+      function renderizar(filtro) {
+        filtro = String(filtro || '')
+
+        const listaEntradas = carregarEntradas()
+
+        const filtradoEntradas = listaEntradas.filter(function (entrada) {
+          return ((entrada.title || '') + (entrada.body || '')).toLowerCase()
+            .includes(filtro.toLowerCase())
+        })
+
+        listaEntradasElemento.innerHTML = ''
+
+        filtradoEntradas.forEach(function (entrada) {
+          const cartaoEl = document.createElement('article')
+
+          cartaoEl.className = 'cartao'
+          cartaoEl.innerHTML = `
+            <h3>${escaparHtml(entrada.title || '(sem título)')}</h3>
+            <p>${escaparHtml(entrada.body || '')}</p>
+            <div class="meta-info">
+              <small>${new Date(entrada.created).toLocaleString()}</small>
+              <div>
+                <button data-id="${entrada.id}" class="editar">Editar</button>
+                <button data-id="${entrada.id}" class="excluir">Excluir</button>
+              </div>
+            </div>
+          `
+
+          listaEntradasElemento.appendChild(cartaoEl)
+        })
+
+        if (filtro.trim()) {
+          contagemElemento.textContent = filtradoEntradas.length + ' de ' + listaEntradas.length + ' entrada' + (filtradoEntradas.length === 1 ? '' : 's')
+        }
+        else {
+          contagemElemento.textContent = listaEntradas.length + ' entrada' + (listaEntradas.length === 1 ? '' : 's')
+        }
+      }
+
+      botaoNovoElemento.addEventListener('click', function () {
+        idEmEdicao = null
+        tituloEntradaElemento.value = ''
+        corpoEntradaElemento.value = ''
+        editorElemento.classList.remove('oculto')
+        tituloEntradaElemento.focus()
+      })
+
+      botaoCancelarElemento.addEventListener('click', function () {
+        editorElemento.classList.add('oculto')
+      })
+
+      botaoSalvarElemento.addEventListener('click', function () {
+        const listaEntradas = carregarEntradas()
+        const agora = Date.now()
+
+        if (idEmEdicao) {
+          const indice = listaEntradas.findIndex(function (x) { return x.id === idEmEdicao })
+
+          if (indice > -1) {
+            listaEntradas[indice].title = tituloEntradaElemento.value
+            listaEntradas[indice].body = corpoEntradaElemento.value
+            listaEntradas[indice].updated = agora
+          }
+
+          mostrarAviso('Entrada atualizada')
+        }
+        else {
+          listaEntradas.unshift({
+            id: 'id:' + agora,
+            title: tituloEntradaElemento.value,
+            body: corpoEntradaElemento.value,
+            created: agora,
+            updated: agora
+          })
+
+          mostrarAviso('Entrada salva')
+        }
+
+        salvarEntradas(listaEntradas)
+        editorElemento.classList.add('oculto')
+        renderizar(campoBuscaElemento.value)
+      })
+
+      listaEntradasElemento.addEventListener('click', function (evento) {
+        const id = evento.target.dataset.id
+
+        if (!id) {
+          return
+        }
+
+        if (evento.target.classList.contains('excluir')) {
+          const novaLista = carregarEntradas().filter(function (x) { return x.id !== id })
+
+          salvarEntradas(novaLista)
+          renderizar(campoBuscaElemento.value)
+          mostrarAviso('Entrada excluída')
+        }
+        else if (evento.target.classList.contains('editar')) {
+          const lista = carregarEntradas()
+          const entrada = lista.find(function (x) { return x.id === id })
+
+          if (entrada) {
+            idEmEdicao = id
+            tituloEntradaElemento.value = entrada.title
+            corpoEntradaElemento.value = entrada.body
+            editorElemento.classList.remove('oculto')
+          }
+        }
+      })
+
+      if (campoBuscaElemento) {
+        function debouncear(fn, wait) {
+          let temporizador
+          return function () {
+            const args = arguments
+            clearTimeout(temporizador)
+            temporizador = setTimeout(function () { fn.apply(null, args) }, wait)
+          }
+        }
+
+        function aoBuscar() {
+          renderizar(campoBuscaElemento.value)
+        }
+
+        campoBuscaElemento.addEventListener('input', debouncear(aoBuscar, 120))
+
+        campoBuscaElemento.addEventListener('keyup', function (evento) {
+          if (evento.key === 'Enter') {
+            renderizar(campoBuscaElemento.value)
+          }
+        })
+      }
+
+      botaoExportarElemento.addEventListener('click', async function () {
+        const dados = carregarEntradas()
+        const conteudo = JSON.stringify(dados, null, 2)
+        const blob = new Blob([conteudo], { type: 'application/json' })
+
+        // Tenta usar Web Share API (mobile moderno)
+        try {
+          if (navigator.canShare && navigator.canShare({ files: [new File([blob], 'diario-export.json', { type: blob.type })] })) {
+            await navigator.share({
+              files: [new File([blob], 'diario-export.json', { type: blob.type })],
+              title: 'Diário export',
+              text: 'Exportação do diário'
+            })
+            return
+          }
+        }
+        catch (erroCompartilhar) {
+          // continua pro download fallback
+        }
+
+        // IE/Edge older
+        if (window.navigator && window.navigator.msSaveOrOpenBlob) {
+          window.navigator.msSaveOrOpenBlob(blob, 'diario-export.json')
+          return
+        }
+
+        // Fallback padrão: criar link para download
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+
+        a.href = url
+        a.download = 'diario-export.json'
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        URL.revokeObjectURL(url)
+      })
+
+      botaoImportarElemento.addEventListener('click', function () {
+        arquivoImportacaoElemento.click()
+      })
+
+      arquivoImportacaoElemento.addEventListener('change', async function (evento) {
+        const arquivo = evento.target.files && evento.target.files[0]
+
+        if (!arquivo) {
+          return
+        }
+
+        try {
+          const txt = await arquivo.text()
+          const dados = JSON.parse(txt)
+
+          if (Array.isArray(dados)) {
+            salvarEntradas(dados.concat(carregarEntradas()))
+            renderizar()
+            mostrarAviso('Importado com sucesso')
+          }
+          else {
+            mostrarAviso('Arquivo inválido')
+          }
+        }
+        catch (erroImportacao) {
+          mostrarAviso('Erro ao importar')
+        }
+      })
+
+      // service worker
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/service-worker.js')
+          .then(function () { console.log('SW registrado') })
+          .catch(console.warn)
+      }
+
+      // remover entradas de exemplo conhecidas
+      function removerEntradasExemplo() {
+        const lista = carregarEntradas()
+        const idsExemplo = new Set(['id:1', 'id:2'])
+        const titulosExemplo = new Set(['Primeiro dia', 'Pequena vitória'])
+        const filtrada = lista.filter(function (x) {
+          return !(idsExemplo.has(x.id) || titulosExemplo.has(x.title))
+        })
+
+        if (filtrada.length !== lista.length) {
+          salvarEntradas(filtrada)
+          renderizar(campoBuscaElemento.value)
+          mostrarAviso('Entradas de exemplo removidas')
+        }
+      }
+
+      // cores
+      function aplicarCores() {
+        const pagina = localStorage.getItem('diario:corFundoPagina') || '#000000'
+        const editorCor = localStorage.getItem('diario:corFundoEditor') || '#000000'
+        const inferior = localStorage.getItem('diario:corFundoInferior') || '#071130'
+
+        document.documentElement.style.setProperty('--cor-fundo', pagina)
+        document.documentElement.style.setProperty('--cor-editor', editorCor)
+        document.documentElement.style.setProperty('--cor-inferior', inferior)
+
+        
+        const fundoHex = rgbParaHex(pagina)
+        const escuro = corEhEscura(fundoHex)
+        const borda = escuro ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'
+        const placeholder = escuro ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)'
+        // texto principal: branco em fundo escuro, preto em fundo claro
+        const texto = escuro ? '#ffffff' : '#000000'
+        // tom para textos secundários (muted)
+        const muted = escuro ? 'rgba(255,255,255,0.72)' : 'rgba(0,0,0,0.6)'
+
+        document.documentElement.style.setProperty('--cor-borda', borda)
+        document.documentElement.style.setProperty('--cor-placeholder', placeholder)
+        document.documentElement.style.setProperty('--cor-text', texto)
+        document.documentElement.style.setProperty('--cor-muted', muted)
+
+  try { corFundoPaginaElemento.value = rgbParaHex(pagina) } catch (e) { }
+  try { corFundoEditorElemento.value = rgbParaHex(editorCor) } catch (e) { }
+  try { corFundoInferiorElemento.value = rgbParaHex(inferior) } catch (e) { }
+
+        // agora calcula cores específicas para a área de edição 
+        const editorHex = rgbParaHex(editorCor)
+        const editorEscuro = corEhEscura(editorHex)
+        const bordaEditor = editorEscuro ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'
+        const placeholderEditor = editorEscuro ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)'
+        const textoEditor = editorEscuro ? '#ffffff' : '#000000'
+
+        document.documentElement.style.setProperty('--cor-borda-editor', bordaEditor)
+        document.documentElement.style.setProperty('--cor-placeholder-editor', placeholderEditor)
+        document.documentElement.style.setProperty('--cor-text-editor', textoEditor)
+      }
+
+      corFundoPaginaElemento.addEventListener('input', function (e) {
+        localStorage.setItem('diario:corFundoPagina', e.target.value)
+        aplicarCores()
+      })
+
+      corFundoEditorElemento.addEventListener('input', function (e) {
+        localStorage.setItem('diario:corFundoEditor', e.target.value)
+        aplicarCores()
+      })
+
+      corFundoInferiorElemento.addEventListener('input', function (e) {
+        localStorage.setItem('diario:corFundoInferior', e.target.value)
+        aplicarCores()
+      })
+
+      // Converte hex  em objeto 
+      function hexParaRgb(hex) {
+        if (!hex) {
+          return { r: 0, g: 0, b: 0 }
+        }
+
+        const h = String(hex).replace('#', '')
+
+        if (h.length === 3) {
+          return {
+            r: parseInt(h[0] + h[0], 16),
+            g: parseInt(h[1] + h[1], 16),
+            b: parseInt(h[2] + h[2], 16)
+          }
+        }
+
+        return {
+          r: parseInt(h.slice(0, 2), 16),
+          g: parseInt(h.slice(2, 4), 16),
+          b: parseInt(h.slice(4, 6), 16)
+        }
+      }
+
+      // Retorna true se a cor for escura 
+      function corEhEscura(hex) {
+        const rgb = hexParaRgb(rgbParaHex(hex))
+        const r = rgb.r
+        const g = rgb.g
+        const b = rgb.b
+
+        // luz aproximada 
+        const brilho = (0.299 * r) + (0.587 * g) + (0.114 * b)
+        return brilho < 128
+      }
+
+      function rgbParaHex(c) {
+        if (!c) {
+          return '#000000'
+        }
+
+        if (c.startsWith('#')) {
+          return c
+        }
+
+        const m = c.match(/rgba?\((\d+),\s?(\d+),\s?(\d+)/i)
+
+        if (m) {
+          return '#' + [1, 2, 3].map(function (i) {
+            return parseInt(m[i]).toString(16).padStart(2, '0')
+          }).join('')
+        }
+
+        return '#000000'
+      }
+
+      aplicarCores()
+      renderizar()
+      removerEntradasExemplo()
+
+    })()
+    </script>
+
+    <style>
+      :root {
+        --cor-fundo: #000000;
+        --cor-inferior: #071130;
+        --cor-card: #0b1220;
+        --cor-accent: #4f46e5;
+        --cor-muted: #94a3b8;
+        --cor-surface: #071024;
+        --cor-text: #e6eef8;
+  --cor-editor: #000000;
+  --cor-borda: rgba(255,255,255,0.12); 
+  --cor-placeholder: rgba(255,255,255,0.6); 
+  
+  --cor-borda-editor: rgba(255,255,255,0.12);
+  --cor-placeholder-editor: rgba(255,255,255,0.6);
+  --cor-text-editor: #ffffff;
+        --raio: 12px;
+        --gap: 12px;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { height: 100%; }
+
+      .visually-hidden { position: absolute !important; height: 1px; width: 1px; overflow: hidden; clip: rect(1px,1px,1px,1px); white-space: nowrap }
+
+  body { margin:0; background: linear-gradient(180deg, var(--cor-fundo), var(--cor-inferior) 60%); color: var(--cor-text); -webkit-font-smoothing:antialiased }
+
+      .container { max-width:900px; margin:20px auto; padding:0 16px }
+
+      .barra-superior { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; background: linear-gradient(90deg, rgba(255,255,255,0.02), transparent); border-bottom:1px solid rgba(255,255,255,0.03) }
+
+      .barra-superior-esquerda { display:flex; gap:8px; align-items:center }
+
+  .barra-superior h1 { margin:0; font-size:1.2rem; color:var(--cor-text) }
+
+  .barra-superior button { background:var(--cor-accent); border:0; color:#fff; padding:8px 12px; border-radius:10px; font-size:1.1rem }
+
+      .controles-superior { display:flex; gap:8px; align-items:center }
+
+  .controles-superior input[type=color] { width:36px; height:28px; padding:2px; border-radius:6px; border:1px solid var(--cor-borda); background:transparent }
+
+      .controles { display:flex; gap:var(--gap); align-items:center; margin-bottom:12px }
+
+  .controles input#busca { flex:1; padding:10px; border-radius:10px; border:1px solid var(--cor-borda); background:rgba(255,255,255,0.02); color:var(--cor-text) }
+
+      .meta-info { display:flex; gap:8px; align-items:center }
+
+  .meta-info button { background:transparent; border:1px solid var(--cor-borda); color:var(--cor-text); padding:8px; border-radius:8px }
+
+
+  .editor { background:var(--cor-editor); padding:12px; border-radius:var(--raio); margin-bottom:12px }
+
+  .editor input, .editor textarea { width:100%; padding:10px; margin-bottom:8px; border-radius:10px; border:1px solid var(--cor-borda-editor); background:transparent; color:var(--cor-text-editor); font:inherit }
+
+      .editor textarea { min-height:120px; resize:vertical }
+
+      .editor-actions { display:flex; gap:8px; justify-content:flex-end }
+
+  .editor-actions button { background:#ffffff; color:#000000; border:1px solid var(--cor-borda); padding:8px 12px; border-radius:8px; cursor:pointer; font:inherit }
+
+  .editor-actions .secondary { background:#ffffff; color:#000000; border:1px solid var(--cor-borda) }
+
+      .lista-entradas { display:flex; flex-direction:column; gap:12px }
+
+  .cartao { background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02)); padding:12px; border-radius:12px; border:1px solid var(--cor-borda) }
+
+  .cartao h3 { margin:0 0 6px 0; font-size:1rem; color:var(--cor-text) }
+
+  .cartao p { margin:0 0 8px 0; color:var(--cor-text) }
+
+  .cartao .meta-info { display:flex; flex-direction:column; gap:8px; align-items:flex-start; font-size:0.85rem; color:var(--cor-muted) }
+
+  .cartao button { background:transparent; border:1px solid var(--cor-borda); color:var(--cor-accent); cursor:pointer; padding:6px 8px; border-radius:6px }
+
+      .oculto { display:none }
+
+  .aviso { display:none !important }
+
+ 
+  input::placeholder, textarea::placeholder { color: var(--cor-placeholder); opacity:1 }
+  input:-ms-input-placeholder, textarea:-ms-input-placeholder { color: var(--cor-placeholder) }
+  input::-ms-input-placeholder, textarea::-ms-input-placeholder { color: var(--cor-placeholder) }
+ 
+  .editor input::placeholder, .editor textarea::placeholder { color: var(--cor-placeholder-editor); opacity:1 }
+  .editor input:-ms-input-placeholder, .editor textarea:-ms-input-placeholder { color: var(--cor-placeholder-editor) }
+  .editor input::-ms-input-placeholder, .editor textarea::-ms-input-placeholder { color: var(--cor-placeholder-editor) }
+
+  /* aplicar borda geral para botões de topo */
+  .barra-superior button { border:1px solid var(--cor-borda) }
+
+
+
+	  
+      @media (max-width:600px){ .barra-superior h1{ font-size:1rem } .barra-superior button{ padding:6px 10px } .container{ margin:12px auto } }
+    </style>
+
+  </body>
+</html>

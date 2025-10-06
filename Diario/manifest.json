@@ -1,0 +1,20 @@
+{
+  "name": "Meu Diário",
+  "short_name": "Diário",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Nova entrada",
+      "short_name": "Nova",
+      "description": "Criar uma nova entrada no diário",
+      "url": "/?new=1",
+      "icons": [{"src":"/icons/icon.svg","sizes":"any"}]
+    }
+  ]
+}
